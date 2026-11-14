@@ -493,6 +493,51 @@ describe("formatWhen", () => {
     }
   });
 
+  // A month or day without its leading zero is the same failure once more, and
+  // the one that survived the fix above: every shape here was spelled with a
+  // two digit month and day, so the loose check still refused "2026-3-5 18:30"
+  // on the padding alone. A listings page writes the date the way a person
+  // writes it, so the extractor copies that, and the value fell through to
+  // `new Date` and was read as host-local: on the UTC host a screening stated
+  // for 18:30 on 5 March printed as Friday 6 March with no time on it.
+  it("reads an unpadded date and time as the IST moment it states", () => {
+    const r = inZone("UTC", "2026-3-5 18:30");
+    expect(r!.day).toBe("Thu, 5 Mar");
+    expect(r!.time).toContain("6:30 pm");
+  });
+
+  it("gives an unpadded date the same answer as its padded spelling", () => {
+    for (const [loose, iso] of [
+      ["2026-3-5 18:30", "2026-03-05T18:30"],
+      ["2026-03-5 18:30", "2026-03-05T18:30"],
+      ["2026-3-05 18:30", "2026-03-05T18:30"],
+      ["2026-3-5T18:30", "2026-03-05T18:30"],
+      ["2026-3-5 6:30 pm", "2026-03-05T18:30"],
+      ["2026-3-5 18:30:45", "2026-03-05T18:30:45"],
+      ["2026-3-5 18:30+05:30", "2026-03-05T18:30"]
+    ]) {
+      expect(inZone("UTC", loose)).toEqual(inZone("UTC", iso));
+    }
+  });
+
+  it("keeps an unpadded reading out of the server's zone", () => {
+    for (const tz of ["UTC", "Asia/Kolkata", "America/New_York"]) {
+      expect(inZone(tz, "2026-3-5 18:30")).toEqual({
+        day: "Thu, 5 Mar",
+        time: inZone("UTC", "2026-03-05T18:30")!.time
+      });
+    }
+  });
+
+  // Padding a month or day is a spelling change, not a widening of what counts
+  // as a date. An impossible reading keeps the answer it had, which is the raw
+  // text echoed and no time.
+  it("does not turn an impossible unpadded date into a time", () => {
+    for (const v of ["2026-3-45 10:00", "2026-13-5 10:00", "2026-0-0 10:00"]) {
+      expect(inZone("UTC", v)).toEqual({ day: v, time: "" });
+    }
+  });
+
   // A marker makes the reading a twelve hour one, so an hour no twelve hour
   // clock has is not a reading to be guessed at. It keeps the answer it had.
   it("refuses a twelve hour marker on an hour past twelve", () => {
@@ -616,6 +661,29 @@ describe("parseISTClockInstant", () => {
     expect(parseISTClockInstant("2026-03-15 18:30")!.getTime()).toBe(
       parseISTClockInstant("2026-03-15T18:30")!.getTime()
     );
+  });
+
+  // The unpadded spelling was the half of this the separator fix missed, and it
+  // failed in both directions at once: `parseISTInstant` answered with an
+  // instant five and a half hours late, which is what `startsAt` sorts on, and
+  // `parseISTClockInstant` answered null, which told `isSameEvent` the value
+  // states no time. So the same screening arriving as "2026-3-5 18:30" from
+  // one page and "2026-03-05T18:30:00+05:30" from another fell back to the text
+  // comparison, came out as two different events, and showed a reviewer two
+  // cards they had no way to tell apart.
+  it("reads an unpadded value as the same instant as its padded spelling", () => {
+    expect(parseISTInstant("2026-3-5 18:30")!.getTime()).toBe(
+      parseISTInstant("2026-03-05T18:30")!.getTime()
+    );
+    expect(parseISTClockInstant("2026-3-5 18:30")!.getTime()).toBe(
+      parseISTClockInstant("2026-03-05T18:30:00+05:30")!.getTime()
+    );
+  });
+
+  it("treats an unpadded value as stating a clock reading", () => {
+    expect(parseISTClockInstant("2026-3-5 18:30")).not.toBeNull();
+    expect(parseISTClockInstant("2026-3-5 6:30 pm")).not.toBeNull();
+    expect(parseISTClockInstant("2026-3-5")).toBeNull();
   });
 
   it("treats a space-separated value as stating a clock reading", () => {
