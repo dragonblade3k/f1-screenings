@@ -98,32 +98,38 @@ const HAS_CLOCK = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 const SPACE_SEPARATED = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)/;
 
 // A date and a clock reading written the way a listings page prints the time
-// rather than the way ISO 8601 requires it: a twelve hour marker ("6:30 pm"),
-// an hour without its leading zero ("8:30"), more than one space between the
-// date and the time, or any combination of those. These are the shapes the
-// extractor reaches for after the plain space-separated one, for the same
-// reason it reaches for that one: it is copying what the page says.
+// rather than the way ISO 8601 requires it: a month or day without its leading
+// zero ("2026-3-5"), a twelve hour marker ("6:30 pm"), an hour without its
+// leading zero ("8:30"), more than one space between the date and the time, or
+// any combination of those. These are the shapes the extractor reaches for
+// after the plain space-separated one, for the same reason it reaches for that
+// one: it is copying what the page says.
+//
+// The date is captured in three parts rather than whole because the padding is
+// as loose as the rest of the reading. "2026-3-5 18:30" is a stated time, and
+// requiring two digits of month and day refused it for the spelling alone,
+// which is the same mistake the separator check made before this block existed.
 //
 // Anchored at both ends, with only an offset allowed to follow the reading, so
 // a value that merely begins with a date and a number keeps whatever reading it
 // already had instead of having a time read out of its first few characters.
 const LOOSE_CLOCK =
-  /^(\d{4}-\d{2}-\d{2})[ T] *(\d{1,2}):(\d{2})(:\d{2}(?:\.\d+)?)?\s*(?:([ap])\.?m\.?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i;
+  /^(\d{4})-(\d{1,2})-(\d{1,2})[ T] *(\d{1,2}):(\d{2})(:\d{2}(?:\.\d+)?)?\s*(?:([ap])\.?m\.?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i;
 
 // Rewrite a loosely written date and time as the strict ISO spelling of the
 // same moment, so it takes the same path as the ISO form rather than a
 // different one.
 //
 // Everything below keys off HAS_CLOCK, and HAS_CLOCK accepts only a "T" and a
-// zero-padded twenty-four hour hour, so a value written "2026-03-15 18:30",
-// "2026-03-15 6:30 pm" or "2026-03-15 8:30" was treated as stating no time at
-// all. Each then fell through to a bare `new Date`, which reads a non-ISO
-// date-time as the runtime's local zone rather than as IST: on the UTC host an
-// 18:30 reading became 18:30 UTC, which is 00:00 IST the following morning, so
-// the card printed the day after the one the source page stated and `startsAt`
-// sorted it there too. The twelve hour spellings `new Date` refuses outright
-// were worse again, because the unparsed string itself was printed where the
-// date belongs.
+// zero-padded date and hour, so a value written "2026-03-15 18:30",
+// "2026-03-15 6:30 pm", "2026-03-15 8:30" or "2026-3-5 18:30" was treated as
+// stating no time at all. Each then fell through to a bare `new Date`, which
+// reads a non-ISO date-time as the runtime's local zone rather than as IST: on
+// the UTC host an 18:30 reading became 18:30 UTC, which is 00:00 IST the
+// following morning, so the card printed the day after the one the source page
+// stated and `startsAt` sorted it there too. The twelve hour spellings `new
+// Date` refuses outright were worse again, because the unparsed string itself
+// was printed where the date belongs.
 //
 // The conversion is explicit rather than left to the runtime. `new Date` does
 // read some of these, but which ones and in what zone is unspecified fallback
@@ -143,10 +149,14 @@ function isoForm(raw: string): string {
   // all. Half past midnight would have been published as the literal string.
   const m = LOOSE_CLOCK.exec(raw);
   if (m) {
-    const [, date, hour, minute, seconds, marker, offset] = m;
+    const [, year, month, day, hour, minute, seconds, marker, offset] = m;
     const h = hour24(Number(hour), marker);
     if (h !== null) {
-      return `${date}T${String(h).padStart(2, "0")}:${minute}${seconds ?? ""}${offset ?? ""}`;
+      // The month and day are padded, not range checked. An impossible reading
+      // is left for `new Date` to refuse, the same way an impossible minute is:
+      // "2026-3-45 10:00" becomes "2026-03-45T10:00" and parses as nothing,
+      // which is the answer it already had.
+      return `${year}-${pad2(month)}-${pad2(day)}T${pad2(h)}:${minute}${seconds ?? ""}${offset ?? ""}`;
     }
   }
   return raw.replace(SPACE_SEPARATED, "$1T$2");
@@ -165,6 +175,11 @@ function isoForm(raw: string): string {
  * the space-separated rewrite passes them through, and an impossible one is
  * left for `new Date` to refuse.
  */
+/** Two digit spelling of a month, day or hour the reading wrote with one. */
+function pad2(n: number | string): string {
+  return String(n).padStart(2, "0");
+}
+
 function hour24(hour: number, marker: string | undefined): number | null {
   if (!marker) return hour >= 0 && hour <= 23 ? hour : null;
   if (hour < 1 || hour > 12) return null;

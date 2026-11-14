@@ -153,6 +153,29 @@ describe("isSameEvent", () => {
     ).toBe(true);
   });
 
+  // An unpadded month or day is the other spelling a listings page uses, and
+  // the one the twelve hour fix did not reach, because the loose check still
+  // required two digits of each. So one 5 March screening arrived from two
+  // pages as "2026-3-5 18:30" and as the ISO spelling, compared as text, and
+  // reached the queue as the same pair of identical-looking cards.
+  it("matches one moment written with an unpadded date and as ISO", () => {
+    expect(
+      isSameEvent(
+        at("Doolally Taproom", "2026-3-5 18:30"),
+        at("Doolally Taproom", "2026-03-05T18:30:00+05:30")
+      )
+    ).toBe(true);
+  });
+
+  it("still separates an unpadded date from a different moment", () => {
+    expect(
+      isSameEvent(
+        at("Doolally Taproom", "2026-3-5 18:30"),
+        at("Doolally Taproom", "2026-3-6 18:30")
+      )
+    ).toBe(false);
+  });
+
   // The widening only ever reaches pairs naming the identical wall clock
   // moment. A marker the clock cannot carry still states no readable time, so
   // it falls back to the text it always had rather than matching a real one.
