@@ -65,6 +65,7 @@ lib/
   extraction.ts                  EVENT_SCHEMA and the prompt, the model contract
   price.ts                       normalizePriceINR, the pure rupee rule
   review.ts                      which statuses an approve may act on
+  dbUrl.ts                       what may be logged about the database URL
   admin.ts                       requireAdmin(req)
   prisma.ts                      client singleton
 scripts/
@@ -122,8 +123,8 @@ npm test                 # vitest, pure units only
 ## Testing
 
 `npm test` runs vitest against `lib/format.test.ts`, `lib/dedupe.test.ts`,
-`lib/confidence.test.ts`, `lib/price.test.ts`, `lib/extraction.test.ts` and
-`lib/review.test.ts` (146 cases). All cover pure
+`lib/confidence.test.ts`, `lib/price.test.ts`, `lib/extraction.test.ts`,
+`lib/review.test.ts` and `lib/dbUrl.test.ts` (156 cases). All cover pure
 functions, so they need no database and no Ollama.
 CI runs `npx prisma generate`, `npm run typecheck`, then `npm test` on every
 pull request and every push to `main`.
