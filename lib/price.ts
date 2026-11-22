@@ -7,9 +7,12 @@
 // column that cannot hold one, and Prisma refuses the row. That refusal lands
 // inside the per-URL try block in `scripts/ingest.ts` that wraps the whole
 // events loop, so it does not skip the one bad event, it abandons every
-// remaining event extracted from that page and writes nothing, which leaves
-// the page un-ingested and walks into it again on the next run. It is the same
-// failure shape the confidence fix removed.
+// remaining event extracted from that page. Whether the page is ever read again
+// depends on where in the loop the bad event sat. If it was the first, nothing
+// was written and the next run walks into the page again. If anything was
+// written before it, that row marks the page as ingested and the events after
+// the refusal are lost for good. It is the same failure shape the confidence
+// fix removed.
 //
 // The admin routes had their own copy, `parseInt(v, 10)` with a NaN fallback,
 // duplicated character for character in `update-and-approve` and
