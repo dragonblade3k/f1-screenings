@@ -546,6 +546,87 @@ describe("formatWhen", () => {
       expect(inZone("UTC", v)!.time).toBe("");
     }
   });
+
+  // The spellings `new Date` reads only by implementation-defined fallback,
+  // which it resolves in the runtime's own zone. These are the ones the
+  // extractor reaches for once it stops writing the date ISO-first, and a
+  // reviewer typing into /admin/edit has nothing stopping them either.
+  const NON_SPEC = [
+    "March 15, 2026 6:30 PM",
+    "15 March 2026 18:30",
+    "Mar 15 2026 18:30",
+    "2026/03/15 18:30",
+    "03/15/2026 6:30 PM",
+    "Sun Mar 15 2026 18:30:00"
+  ];
+
+  // The bug this list exists for. Each of these states a Sunday evening, and
+  // on the UTC host each was resolved as 18:30 UTC, which is 00:00 IST on the
+  // 16th, so the card advertised the screening on Monday. The time half of the
+  // same bug was already fixed, which made this worse rather than better: no
+  // fabricated "12:00 am" was printed beside the date any more, so the only
+  // visible trace of the misreading was gone and a confident wrong day was
+  // left in its place.
+  it("does not name the day after the one a non-ISO reading states", () => {
+    for (const v of NON_SPEC) {
+      const r = inZone("UTC", v);
+      expect(r!.day).not.toContain("16 Mar");
+      expect(r!.day).not.toContain("Mon");
+    }
+  });
+
+  // The property that matters more than any single spelling: what this file
+  // prints cannot depend on where the process runs. These values broke it,
+  // which is why the bug never showed up in development. A laptop in India
+  // resolves "March 15, 2026 6:30 PM" to 18:30 IST and prints the right day;
+  // only the deployed UTC host prints the wrong one.
+  it("gives a non-ISO reading the same answer whatever zone the process runs in", () => {
+    for (const v of NON_SPEC) {
+      const ist = inZone("Asia/Kolkata", v);
+      expect(inZone("UTC", v)).toEqual(ist);
+      expect(inZone("America/New_York", v)).toEqual(ist);
+    }
+  });
+
+  // What they get instead, which is the answer "Sunday evening" and
+  // "15/03/2026 18:30" already had: the text echoed, no time. It states the
+  // day the source page stated rather than contradicting it, and a reviewer
+  // looking at the row can see exactly what the model wrote.
+  it("echoes a reading it cannot place instead of guessing an instant", () => {
+    for (const v of NON_SPEC) {
+      expect(inZone("UTC", v)).toEqual({ day: v, time: "" });
+    }
+  });
+
+  // The narrowing has a price and this is it, pinned rather than left to be
+  // discovered. A month-name date with no clock reading used to render as
+  // "Sun, 15 Mar", correctly, because midnight local on a UTC host is midnight
+  // UTC. It is echoed now. Nothing false is printed either way; the prettier
+  // rendering was resting on the host's zone being UTC, which is the
+  // assumption the rest of this file exists to refuse.
+  it("echoes a month-name date that states no time rather than rendering it", () => {
+    expect(inZone("UTC", "March 15, 2026")).toEqual({ day: "March 15, 2026", time: "" });
+  });
+
+  // The readings that were already right have to stay right, including the
+  // bare ISO date, which is deliberately read as UTC midnight and so as 05:30
+  // IST the same morning. Narrowing what counts as a placeable reading is the
+  // one way this change could have broken something.
+  it("still places every ISO reading it placed before", () => {
+    expect(inZone("UTC", "2026-03-15")).toEqual({ day: "Sun, 15 Mar", time: "" });
+    expect(inZone("UTC", "2026-03")).toEqual({ day: "Sun, 1 Mar", time: "" });
+    for (const v of [
+      "2026-03-15T18:30",
+      "2026-03-15T18:30:00",
+      "2026-03-15T18:30:00+05:30",
+      "2026-03-15T18:30:00.500+05:30",
+      "2026-03-15 18:30",
+      "2026-03-15 6:30 pm",
+      "2026-3-5 18:30"
+    ]) {
+      expect(inZone("UTC", v)!.time).not.toBe("");
+    }
+  });
 });
 
 describe("formatPrice", () => {
@@ -669,6 +750,73 @@ describe("parseISTInstant", () => {
     const a = parseISTInstant("2026-03-15T20:00")!;
     const b = parseISTInstant("2026-03-16T09:00")!;
     expect(a.getTime()).toBeLessThan(b.getTime());
+  });
+
+  const atZone = (tz: string, raw: string) => {
+    const before = process.env.TZ;
+    process.env.TZ = tz;
+    try {
+      return parseISTInstant(raw);
+    } finally {
+      process.env.TZ = before;
+    }
+  };
+
+  // This is the write path, not the read path: `startsAt` is filled from here
+  // by update-and-approve and manual-create, and the public listing orders on
+  // it. A host-local instant for one of these put the row on the wrong day in
+  // the ordering as well as on the card. Null sends it to the end of the list
+  // instead, which is where the rows that state no time already go.
+  it("is null for a reading the spec does not define", () => {
+    for (const v of [
+      "March 15, 2026 6:30 PM",
+      "15 March 2026 18:30",
+      "Mar 15 2026 18:30",
+      "March 15, 2026",
+      "2026/03/15 18:30",
+      "03/15/2026 6:30 PM",
+      "Sun Mar 15 2026 18:30:00"
+    ]) {
+      expect(parseISTInstant(v)).toBeNull();
+    }
+  });
+
+  // The same zone-independence the renderer needs, asserted on the instant
+  // itself so a future change to either one cannot drift from the other.
+  it("answers the same instant whatever zone the process runs in", () => {
+    for (const v of [
+      "2026-03-15",
+      "2026-03-15T18:30",
+      "2026-03-15T18:30:00+05:30",
+      "2026-03-15T13:00:00Z",
+      "2026-03-15 18:30",
+      "2026-03-15 6:30 pm",
+      "2026-3-5 18:30"
+    ]) {
+      const ist = atZone("Asia/Kolkata", v)!.getTime();
+      expect(atZone("UTC", v)!.getTime()).toBe(ist);
+      expect(atZone("America/New_York", v)!.getTime()).toBe(ist);
+    }
+  });
+
+  // Regression pins for the narrowing. Every shape this answered for before
+  // still has to get an answer, the bare date and the bare month included:
+  // those are spec-defined as UTC and ordering depends on them.
+  it("still answers for every reading it answered for before", () => {
+    expect(parseISTInstant("2026-03-15")!.toISOString()).toBe("2026-03-15T00:00:00.000Z");
+    expect(parseISTInstant("2026-03")!.toISOString()).toBe("2026-03-01T00:00:00.000Z");
+    expect(parseISTInstant("2026-03-15T18:30")!.toISOString()).toBe("2026-03-15T13:00:00.000Z");
+    expect(parseISTInstant("2026-03-15 18:30")!.toISOString()).toBe("2026-03-15T13:00:00.000Z");
+    expect(parseISTInstant("2026-03-15 6:30 pm")!.toISOString()).toBe("2026-03-15T13:00:00.000Z");
+    expect(parseISTInstant("2026-3-5 18:30")!.toISOString()).toBe("2026-03-05T13:00:00.000Z");
+    expect(parseISTInstant("2026-03-15T18:30:00.500+05:30")!.toISOString()).toBe(
+      "2026-03-15T13:00:00.500Z"
+    );
+    // An offset written without its colon is not the spec spelling, but it
+    // carries its own zone and was read correctly before, so it keeps working.
+    expect(parseISTInstant("2026-03-15T18:30+0530")!.toISOString()).toBe(
+      "2026-03-15T13:00:00.000Z"
+    );
   });
 });
 

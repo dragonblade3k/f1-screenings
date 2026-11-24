@@ -186,11 +186,43 @@ function hour24(hour: number, marker: string | undefined): number | null {
   return marker.toLowerCase() === "p" ? (hour % 12) + 12 : hour % 12;
 }
 
+// The shapes the ECMAScript Date Time String Format actually defines, once
+// `isoForm` has had its go at spelling a loose reading as one of them: a date,
+// optionally a clock reading, optionally an offset.
+//
+// This is the line between a reading `new Date` resolves to a defined answer
+// and one it resolves by implementation-defined fallback. The distinction
+// matters because that fallback is resolved in the runtime's own zone, and this
+// column is IST. "March 15, 2026 6:30 PM" is read as 18:30 wherever the process
+// happens to be, which on the Vercel host of DEPLOY.md is 18:30 UTC, and that
+// is 00:00 IST on the 16th: a Sunday evening screening published as Monday.
+// Every other spelling the extractor reaches for after the ISO one behaves the
+// same way, "15 March 2026 18:30", "2026/03/15 18:30", "03/15/2026 6:30 PM"
+// and the shape `Date.prototype.toString` itself emits among them.
+//
+// This is the half of that bug the earlier fix here left behind. Requiring a
+// clock reading before a time is printed stopped those values rendering a
+// fabricated 12:00 am, which is what made them look wrong; the day went on
+// being computed from the host-local instant, so the card kept the wrong date
+// and lost the evidence that anything was off.
+//
+// A value outside this shape therefore states no instant this file can place.
+// That is a narrowing and not a parser: such a reading gets the answer
+// "Sunday evening" and "15/03/2026 18:30" already get, which is the raw text
+// echoed and no time, naming the day the source page stated instead of
+// contradicting it. A month-name date carrying no clock reading gives up a
+// prettier rendering to this and keeps the day it states.
+const ISO_FORM =
+  /^\d{4}(?:-\d{2}(?:-\d{2})?)?(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/i;
+
 // ECMAScript reads a date-time carrying no offset as the runtime's local
 // time, which on a UTC host is five and a half hours off from what the
 // column name promises. Read it as the IST wall clock it is.
 function toInstant(raw: string): Date {
   const s = isoForm(raw.trim());
+  // A reading the spec does not define is not handed to `new Date` to resolve
+  // in whatever zone the host happens to run in. See ISO_FORM.
+  if (!ISO_FORM.test(s)) return new Date(NaN);
   return new Date(HAS_CLOCK.test(s) && !HAS_OFFSET.test(s) ? s + IST_OFFSET : s);
 }
 
@@ -201,6 +233,11 @@ function toInstant(raw: string): Date {
  * The instant a loose startTimeIST string denotes, or null when it does not
  * parse. This is what fills the sortable `startsAt` column: the text column
  * keeps whatever the model wrote, and ordering uses this.
+ *
+ * "Does not parse" means the value is not a reading this file can place in
+ * IST, which is stricter than what `new Date` will accept; see ISO_FORM. A row
+ * whose start time is written some other way sorts with the rows that state no
+ * time rather than onto a day nobody wrote down.
  */
 export function parseISTInstant(raw: string | null | undefined): Date | null {
   const s = (raw ?? "").trim();
