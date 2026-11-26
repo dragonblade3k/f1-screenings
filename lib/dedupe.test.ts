@@ -1,7 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { isSameEvent, normalizeKey, venueKey } from "./dedupe";
+import { isSameEvent, normalizeKey, sessionKey, venueKey } from "./dedupe";
 
-const at = (venueName: string, startTimeIST: string) => ({ venueName, startTimeIST });
+// Session defaults to one value so the venue and time cases below compare on
+// the axis they are about. The session axis has its own cases further down.
+const at = (venueName: string, startTimeIST: string, session = "RACE") => ({
+  venueName,
+  session,
+  startTimeIST
+});
 
 describe("normalizeKey", () => {
   it("lowercases, collapses whitespace and trims", () => {
@@ -47,6 +53,47 @@ describe("venueKey", () => {
   it("keeps a real name that merely contains a placeholder word", () => {
     expect(venueKey("The String Bar")).toBe("the string bar");
     expect(venueKey("Null Cafe")).toBe("null cafe");
+  });
+});
+
+// The session half of the rule. This answers what a session value compares as,
+// and the answer is the kind the public card renders, because that is the
+// question a reviewer looking at two cards is implicitly asking.
+describe("sessionKey", () => {
+  it("compares a session the way the card renders it", () => {
+    expect(sessionKey("RACE")).toBe("race");
+    expect(sessionKey("QUALI")).toBe("quali");
+    expect(sessionKey("SPRINT")).toBe("sprint");
+    expect(sessionKey("FP")).toBe("fp");
+  });
+
+  // The spellings a free text input lets a reviewer write over "RACE". The
+  // column is a plain String and `update-and-approve` stores what the form
+  // held, so these are real stored values, not hypotheses.
+  it("ignores case and surrounding space", () => {
+    expect(sessionKey("race")).toBe("race");
+    expect(sessionKey("Race")).toBe("race");
+    expect(sessionKey("  RACE  ")).toBe("race");
+  });
+
+  // A venue showing the whole weekend hedges across sessions, and the read
+  // path reports the one people came for. The dedupe has to agree with it.
+  it("reports the headline session of a hedged value", () => {
+    expect(sessionKey("RACE|SPRINT")).toBe("race");
+    expect(sessionKey("FP|QUALI|SPRINT|RACE")).toBe("race");
+    expect(sessionKey("QUALI|FP")).toBe("quali");
+  });
+
+  // Unlike an unnamed venue, an unresolved session is a kind that compares
+  // equal to itself. Treating it as matching nothing would lose duplicates the
+  // exact text comparison already caught, which is the one way this change
+  // could have made detection worse.
+  it("answers unknown for a value that names no session, absence included", () => {
+    expect(sessionKey("UNKNOWN")).toBe("unknown");
+    expect(sessionKey("")).toBe("unknown");
+    expect(sessionKey("Race day")).toBe("unknown");
+    expect(sessionKey(null)).toBe("unknown");
+    expect(sessionKey(undefined)).toBe("unknown");
   });
 });
 
@@ -237,5 +284,54 @@ describe("isSameEvent", () => {
         at("the string  BAR", "2026-03-15T18:30")
       )
     ).toBe(true);
+  });
+});
+
+// The session axis of isSameEvent. These are the cases the SQL `where:
+// { session }` in scripts/ingest.ts used to decide, wrongly: it compared the
+// raw text, so a stored row the card renders as "Race" was excluded from the
+// comparison unless it was spelled exactly as the incoming row spelled it, and
+// the duplicate was written as a new candidate for a human to tell apart from
+// a card identical to it.
+describe("isSameEvent, session axis", () => {
+  const t = "2026-03-15T18:30:00+05:30";
+
+  it("matches the same session spelled differently", () => {
+    expect(isSameEvent(at("Doolally Taproom", t, "RACE"), at("Doolally Taproom", t, "Race"))).toBe(true);
+    expect(isSameEvent(at("Doolally Taproom", t, "RACE"), at("Doolally Taproom", t, "race"))).toBe(true);
+    expect(isSameEvent(at("Doolally Taproom", t, "RACE"), at("Doolally Taproom", t, "  RACE "))).toBe(true);
+  });
+
+  // A venue listing the whole weekend and a venue listing only the race are
+  // one screening as far as the card is concerned: both read "Race".
+  it("matches a hedged session against the session it renders as", () => {
+    expect(isSameEvent(at("Doolally Taproom", t, "RACE"), at("Doolally Taproom", t, "RACE|SPRINT"))).toBe(true);
+    expect(isSameEvent(at("Doolally Taproom", t, "RACE"), at("Doolally Taproom", t, "FP|QUALI|SPRINT|RACE"))).toBe(true);
+  });
+
+  it("separates genuinely different sessions at the same venue and time", () => {
+    expect(isSameEvent(at("Doolally Taproom", t, "RACE"), at("Doolally Taproom", t, "QUALI"))).toBe(false);
+    expect(isSameEvent(at("Doolally Taproom", t, "SPRINT"), at("Doolally Taproom", t, "FP"))).toBe(false);
+  });
+
+  // The conservative edge, and deliberately so. A stated session and an
+  // unresolved one render as two different badges, so a reviewer can tell the
+  // two cards apart and this rule leaves them alone, exactly as the text
+  // comparison did.
+  it("separates a stated session from an unresolved one", () => {
+    expect(isSameEvent(at("Doolally Taproom", t, "RACE"), at("Doolally Taproom", t, "UNKNOWN"))).toBe(false);
+    expect(isSameEvent(at("Doolally Taproom", t, "RACE"), at("Doolally Taproom", t, ""))).toBe(false);
+  });
+
+  it("matches two rows whose session never resolved", () => {
+    expect(isSameEvent(at("Doolally Taproom", t, "UNKNOWN"), at("Doolally Taproom", t, "UNKNOWN"))).toBe(true);
+    expect(isSameEvent(at("Doolally Taproom", t, "UNKNOWN"), at("Doolally Taproom", t, "unknown"))).toBe(true);
+  });
+
+  // The session axis does not rescue a row the other two axes reject.
+  it("still requires the venue and the time to agree", () => {
+    expect(isSameEvent(at("Doolally Taproom", t, "RACE"), at("The Bar Stock Exchange", t, "Race"))).toBe(false);
+    expect(isSameEvent(at("Doolally Taproom", t, "RACE"), at("Doolally Taproom", "2026-03-15T19:30", "Race"))).toBe(false);
+    expect(isSameEvent(at("", t, "RACE"), at("", t, "Race"))).toBe(false);
   });
 });
