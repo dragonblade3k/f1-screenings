@@ -44,7 +44,7 @@ project is and why it is built this way.
 
 ```
 app/
-  page.tsx                       public: verified Events, grouped by area
+  page.tsx                       public: verified Events, one grid by start time
   events/[id]/page.tsx           public: single event
   layout.tsx                     root layout
   admin/inbox/page.tsx           review queue for PENDING candidates
@@ -138,7 +138,13 @@ pure functions; `requireAdmin` reads two environment variables and a request
 header and returns a `Response` or `null`, which is still no I/O, so it is
 testable with a plain `new Request` and `process.env` set per case.
 CI runs `npx prisma generate`, `npm run typecheck`, then `npm test` on every
-pull request and every push to `main`.
+pull request and on every push to every branch, not only `main`. The wider
+trigger is deliberate and the workflow says why: `npx prisma generate` cannot
+run on the machine this repo is usually worked on, because that network does
+not allow `binaries.prisma.sh`, so a local typecheck passes against an
+uninitialised client and does not check a single Prisma call site. CI is the
+only place those are checked, which is no use if it first runs after the
+merge. Expect a branch push to be verified before you merge it.
 
 The untested surface is everything that touches I/O: `scripts/ingest.ts`,
 the `api/admin/*` handlers, and the server components. Their shared gate is
