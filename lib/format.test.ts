@@ -608,13 +608,48 @@ describe("formatWhen", () => {
     expect(inZone("UTC", "March 15, 2026")).toEqual({ day: "March 15, 2026", time: "" });
   });
 
+  // The day half of the same rule the time half already follows. A value that
+  // names a month or a year and no day is placeable: the spec reads "2026-03"
+  // as UTC midnight on the 1st, so `parseISTInstant` answers and `startsAt`
+  // sorts the row inside the month it named. Rendering that instant turned it
+  // into "Sun, 1 Mar" on a public card, advertising a screening on a date the
+  // source page never printed, which is the same fabrication as the 5:30 am
+  // this function stopped printing for a bare date. Echoed now.
+  it("echoes a reading that names a month but no day", () => {
+    expect(inZone("UTC", "2026-03")).toEqual({ day: "2026-03", time: "" });
+  });
+
+  it("echoes a reading that names a year alone", () => {
+    expect(inZone("UTC", "2026")).toEqual({ day: "2026", time: "" });
+  });
+
+  // Ordering is unaffected, which is the point of fixing this in the renderer
+  // rather than in the parser: the row still sorts inside the month it named
+  // instead of falling to the end of the list with the rows that state nothing.
+  it("keeps sorting a month-only reading inside its month", () => {
+    expect(parseISTInstant("2026-03")!.toISOString()).toBe("2026-03-01T00:00:00.000Z");
+  });
+
+  // The guard against the narrowing overreaching. Every reading that does name
+  // a day still renders one, loose spellings included, because a padded month
+  // and day is a spelling and not a different claim.
+  it("still renders the day of every reading that names one", () => {
+    for (const [v, day] of [
+      ["2026-03-15", "Sun, 15 Mar"],
+      ["2026-3-5 18:30", "Thu, 5 Mar"],
+      ["2026-03-15 6:30 pm", "Sun, 15 Mar"],
+      ["2026-03-15T18:30:00+05:30", "Sun, 15 Mar"]
+    ] as const) {
+      expect(inZone("UTC", v)!.day).toBe(day);
+    }
+  });
+
   // The readings that were already right have to stay right, including the
   // bare ISO date, which is deliberately read as UTC midnight and so as 05:30
   // IST the same morning. Narrowing what counts as a placeable reading is the
   // one way this change could have broken something.
   it("still places every ISO reading it placed before", () => {
     expect(inZone("UTC", "2026-03-15")).toEqual({ day: "Sun, 15 Mar", time: "" });
-    expect(inZone("UTC", "2026-03")).toEqual({ day: "Sun, 1 Mar", time: "" });
     for (const v of [
       "2026-03-15T18:30",
       "2026-03-15T18:30:00",
