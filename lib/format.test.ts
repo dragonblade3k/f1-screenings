@@ -6,6 +6,7 @@ import {
   formatWhen,
   clean,
   formatPrice,
+  priceClass,
   parseISTInstant,
   parseISTClockInstant,
   externalUrl,
@@ -568,6 +569,34 @@ describe("formatPrice", () => {
     expect(r.free).toBe(false);
     expect(r.text).toContain("₹");
     expect(r.text).toContain("1,500");
+  });
+});
+
+// These read through formatPrice rather than against hand built objects,
+// because the pairing of the two is the thing that has to hold: the class has
+// to follow from what formatPrice actually answered for a stored value.
+describe("priceClass", () => {
+  it("marks a price nobody could read, which is the branch the queue dropped", () => {
+    for (const v of [null, undefined, -1, NaN]) {
+      expect(priceClass(formatPrice(v as any))).toBe("price unknown");
+    }
+  });
+
+  it("marks a free screening", () => {
+    expect(priceClass(formatPrice(0))).toBe("price free");
+  });
+
+  it("leaves a stated amount unmarked", () => {
+    expect(priceClass(formatPrice(1500))).toBe("price");
+  });
+
+  // The distinction the nullable column exists for. An unreadable price and a
+  // free one render different words already; these are what keep them from
+  // rendering as the same kind of claim.
+  it("never gives an unreadable price the class a free one gets", () => {
+    expect(priceClass(formatPrice(null))).not.toBe(priceClass(formatPrice(0)));
+    expect(priceClass(formatPrice(null))).not.toBe(priceClass(formatPrice(1500)));
+    expect(priceClass(formatPrice(0))).not.toBe(priceClass(formatPrice(1500)));
   });
 });
 

@@ -168,13 +168,21 @@ a { color: inherit; text-decoration: none; }
   margin-top: 3px;
 }
 .event-card .meta .dot { color: var(--ink-faint); padding: 0 6px; }
-.event-card .price {
+/* Both cards that show a price, not just the public one. These rules are what
+   give the free and unknown classes their meaning, and they were scoped to
+   .event-card while the review queue card is .cand, so a price in the queue
+   was unstyled body text and all three of its states looked alike. The
+   reviewer is the reader who most needs to see that a price was never read. */
+.event-card .price,
+.cand .price {
   font-size: 15px;
   font-weight: 650;
   white-space: nowrap;
 }
-.event-card .price.free { color: var(--ink-faint); font-weight: 500; }
-.event-card .price.unknown { color: var(--ink-faint); font-weight: 400; font-style: italic; }
+.event-card .price.free,
+.cand .price.free { color: var(--ink-faint); font-weight: 500; }
+.event-card .price.unknown,
+.cand .price.unknown { color: var(--ink-faint); font-weight: 400; font-style: italic; }
 
 /* ---- badges ----------------------------------------------------------- */
 .badge {
