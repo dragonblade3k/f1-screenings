@@ -5,6 +5,7 @@ import {
   sessionLabel,
   formatWhen,
   formatPrice,
+  priceClass,
   clean,
   venueName
 } from "@/lib/format";
@@ -69,7 +70,7 @@ export default async function HomePage() {
                       {locality ? <><span className="dot">·</span>{locality}</> : null}
                     </div>
                   </div>
-                  <div className={`price${price.free ? " free" : ""}${price.known ? "" : " unknown"}`}>{price.text}</div>
+                  <div className={priceClass(price)}>{price.text}</div>
                 </div>
               </a>
             );

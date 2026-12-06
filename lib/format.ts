@@ -336,6 +336,29 @@ export function formatPrice(
 }
 
 /**
+ * The class list to render a price with, so the three outcomes `formatPrice`
+ * distinguishes stay visually distinct on every surface that shows a price.
+ *
+ * This is here because it was not: each page built the className for itself,
+ * as a near copy of the same expression, and the copies disagreed. The public
+ * card marked an unreadable price as well as a free one. The review queue card
+ * marked only the free one, so a row whose price nobody could read carried the
+ * same weight as a confirmed amount, and the reviewer reading that card is the
+ * one person deciding whether to publish the row. `known` is returned for this
+ * and nothing else, which is why the branch that drops it is a bug rather than
+ * a style choice, and invariant 4 puts the decision here for exactly this
+ * failure: a helper cannot disagree with itself.
+ *
+ * Unknown is checked before free because an unknown price is not free and the
+ * two states are never both worth marking: a price that was never read has no
+ * amount to be zero.
+ */
+export function priceClass(p: { free: boolean; known: boolean }): string {
+  if (!p.known) return "price unknown";
+  return p.free ? "price free" : "price";
+}
+
+/**
  * The search text for a maps link to a venue, or null when the row names
  * nowhere to look and the page should omit the link rather than open a map of
  * nothing in particular.

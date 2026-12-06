@@ -8,6 +8,7 @@ import {
   sessionLabel,
   formatWhen,
   formatPrice,
+  priceClass,
   clean,
   venueName
 } from "@/lib/format";
@@ -70,7 +71,7 @@ export default async function AdminInbox() {
                       {when ? <><span className="dot">·</span>{when.day}{when.time ? ` ${when.time}` : ""}</> : null}
                     </div>
                   </div>
-                  <div className={`price${price.free ? " free" : ""}`}>{price.text}</div>
+                  <div className={priceClass(price)}>{price.text}</div>
                 </div>
 
                 {c.sourceSnippet ? <div className="snippet">{c.sourceSnippet}</div> : null}
