@@ -176,6 +176,25 @@ is the pattern to follow rather than mocking Prisma.
   records that they were missed, which is what makes this worse than losing the
   page outright. Writing a page atomically means the events loop inside
   `prisma.$transaction`.
+- The two ways an extraction says it could not read a venue are treated
+  oppositely at ingestion, and only one of them reaches a human. The events
+  loop in `scripts/ingest.ts` drops an event whose `venueName` is the empty
+  string before any row is written, and logs nothing; a row holding the literal
+  "undefined", "null" or "string" is written verbatim and reaches the queue,
+  where the card reads "No venue extracted". `venueName()` in `lib/format.ts`
+  answers null for both, and that is the definition the duplicate rule above
+  consults and the cards render, so the convention that the rule compares
+  meaning rather than stored text is settled for the empty string everywhere
+  except the one line upstream of it. The guard `isSameEvent` carries against
+  collapsing unnamed rows into one is unreachable from ingestion for that case,
+  because the event never gets as far as the comparison. Note that the
+  parse-failure branch earlier in the same loop writes `venueName: ""` on
+  purpose, for manual review, so the queue already holds rows the events loop
+  refuses to create. Dropping the guard is one line; what has kept it is that
+  it is a judgement about review load rather than about correctness, since
+  every unnamed event would then reach the queue once per source page. That is
+  the same tradeoff the duplicate rule took deliberately for the placeholder
+  case, so the two would at least be taking it together.
 - `isDuplicate()` loads every stored candidate into memory on each extraction.
   Correct, and fine at the current row count, but it is a table scan per item
   rather than an indexed lookup. It used to narrow on `session` in SQL, which
