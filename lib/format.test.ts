@@ -758,6 +758,47 @@ describe("externalUrl", () => {
       if (href !== null) expect(href).toMatch(/^https?:\/\/[^/]+\./);
     }
   });
+
+  // The authority of a URL is everything between the "//" and the next "/",
+  // and everything in it before an "@" is userinfo rather than the host. So
+  // each of these is a well formed https URL whose host is the domain after
+  // the "@", and the domain before it is there to be read rather than visited.
+  it("rejects an address whose host is hidden behind a credential", () => {
+    expect(externalUrl("https://doolally.in@bookings.example/f1")).toBeNull();
+    expect(externalUrl("https://www.doolally.in@phish.test/book")).toBeNull();
+    expect(externalUrl("doolally.in@bookings.example/f1")).toBeNull();
+    expect(externalUrl("https://user:pass@doolally.in/book")).toBeNull();
+  });
+
+  // The same shape with nothing behind it: the booking field holding an email
+  // address. It carries no scheme, so it was upgraded to one, and what came
+  // back was the venue's homepage with a username on it rather than anywhere a
+  // table can be booked.
+  it("rejects an email address in the booking field", () => {
+    expect(externalUrl("bookings@doolally.in")).toBeNull();
+  });
+
+  // An "@" with nothing before it is not a credential, and `new URL` drops it,
+  // so the check has to ask what the URL parsed to rather than whether the
+  // text contains an "@".
+  it("keeps an address whose authority only looks like it carries one", () => {
+    expect(externalUrl("https://@doolally.in/book")).toBe("https://doolally.in/book");
+  });
+
+  // The relative-href guard above does not cover this one: a credential has a
+  // dot in it like any host, so "doolally.in@bookings.example" satisfies that
+  // pattern and still names somewhere else.
+  it("never returns an href carrying a credential", () => {
+    const inputs = [
+      "https://doolally.in@bookings.example/f1", "doolally.in@bookings.example/f1",
+      "https://user:pass@doolally.in/book", "bookings@doolally.in",
+      "https://@doolally.in/book", "https://doolally.in/book", "www.doolally.in/book"
+    ];
+    for (const raw of inputs) {
+      const href = externalUrl(raw);
+      if (href !== null) expect(new URL(href).username).toBe("");
+    }
+  });
 });
 
 describe("parseISTInstant", () => {

@@ -461,12 +461,27 @@ export function mapsQuery(
 // whatever the model read off the page and its EVENT_SCHEMA entry is a plain
 // `type: "string"`, so constraining decoding buys nothing here the way an enum
 // does for area and session. A value only has to be non-empty for a page to
-// render a link, and three kinds of non-address arrive often enough to matter:
+// render a link, and four kinds of non-address arrive often enough to matter:
 // the placeholders the JUNK set above already knows about, prose like "TBD",
-// and a real address written without its scheme, "www.doolally.in/book". The
-// last one is not an absolute URL, so a browser resolves it against the page it
-// is on and a booking button lands on /events/<id>/www.doolally.in/book. A
-// `javascript:` value would be absolute and would run in this site's origin.
+// a real address written without its scheme, "www.doolally.in/book", and an
+// address whose authority carries a credential,
+// "https://doolally.in@bookings.example/f1". The scheme-less one is not an
+// absolute URL, so a browser resolves it against the page it is on and a
+// booking button lands on /events/<id>/www.doolally.in/book. A `javascript:`
+// value would be absolute and would run in this site's origin.
+//
+// The credential is the one of the four that reads as an address and is not
+// one. Everything before the "@" in an authority is userinfo, so the host is
+// what follows it: that value is a valid https URL pointing at
+// bookings.example, and the venue's own domain is in it to be read by a person
+// glancing at the link rather than to be visited. `new URL` resolves it that
+// way correctly and `LINKABLE_HOST` agreed, because it only ever saw
+// `u.hostname`, so the value passed every check here and the card rendered a
+// booking button whose href opens with the right domain and whose destination
+// is a different site. The same shape also arrives with no malice behind it:
+// an email address in the booking field, "bookings@doolally.in", carries no
+// scheme, so it was upgraded to "https://bookings@doolally.in/", the venue's
+// homepage with "bookings" as a username on it.
 //
 // A host has at least one dot, which is what separates an address from a word.
 const LINKABLE_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
@@ -480,6 +495,14 @@ function asHttpUrl(candidate: string): string | null {
     return null;
   }
   if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+  // Rejected rather than stripped, because neither value a strip produces is
+  // the address the field claims to hold. Dropping the credential off
+  // "https://doolally.in@bookings.example/f1" leaves a link to a host the row
+  // never named, and dropping it off "bookings@doolally.in" invents the
+  // venue's homepage where the page printed an email. An empty userinfo,
+  // "https://@doolally.in/book", is not a credential and `new URL` has already
+  // dropped it by here.
+  if (u.username || u.password) return null;
   return LINKABLE_HOST.test(u.hostname) ? u.href : null;
 }
 
@@ -496,6 +519,11 @@ function asHttpUrl(candidate: string): string | null {
  * it is made because the intent is unambiguous: "www.doolally.in/book" is an
  * address whose scheme the page never printed. Prose is not, so anything with
  * whitespace, and anything whose host is a bare word with no dot, is dropped.
+ *
+ * A value whose authority carries a credential is dropped too, and it is the
+ * one rejection here that is not about what the value fails to be.
+ * "https://doolally.in@bookings.example/f1" is a well formed https URL; its
+ * host is simply not the host it reads as.
  */
 export function externalUrl(raw: string | null | undefined): string | null {
   const v = clean(raw);
