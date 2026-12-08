@@ -128,27 +128,30 @@ session people are actually searching for.
 
 ## Running it locally
 
-Requires Node 18+ and [Ollama](https://ollama.com) with a model pulled.
+Requires Node 18+, [Ollama](https://ollama.com) with a model pulled, and a
+Postgres database. There is no local file option: the datasource is
+`postgresql` for development and for the deployment, against the same hosted
+database, because keeping two providers meant the migration history could only
+ever be correct for one of them.
 
 ```bash
 git clone https://github.com/dragonblade3k/f1-screenings.git
 cd f1-screenings
 npm install
 
-cp .env.example .env      # then fill in the values below
-npm run prisma:migrate    # creates the SQLite database
+cp .env.example .env      # then fill in the values it lists
+npm run prisma:migrate    # applies prisma/migrations to that database
 npm run dev               # http://localhost:3000
 ```
 
-`.env`:
-
-```
-DATABASE_URL="file:./dev.db"
-SERPAPI_API_KEY="..."      # serpapi.com, free tier is enough
-OLLAMA_URL="http://localhost:11434"
-LLM_MODEL="llama3"
-ADMIN_TOKEN="any-string"   # gates /admin
-```
+`.env.example` is the list of variables and what each is for. It is not copied
+into this file, so that it cannot drift from the schema the way the block here
+used to. Four need values before anything runs: `DATABASE_URL` and
+`DIRECT_URL`, the pooled and the direct connection string for the same
+database, both required because `prisma migrate` cannot run through a
+transaction pooler; `SERPAPI_API_KEY`, for ingestion; and `ADMIN_TOKEN`, which
+gates `/admin`. [DEPLOY.md](./DEPLOY.md) has where the two connection strings
+come from.
 
 To gather data:
 
@@ -158,8 +161,8 @@ npm run ingest             # 20 queries, writes PENDING candidates
 ```
 
 Then open `/admin/inbox` to review what came back, and `/` to see what has been
-published. Deploying to a public URL needs Postgres rather than SQLite —
-see [DEPLOY.md](./DEPLOY.md).
+published. [DEPLOY.md](./DEPLOY.md) covers the hosted copy, which serves the
+public read paths and nothing else.
 
 ---
 
@@ -173,4 +176,6 @@ see [DEPLOY.md](./DEPLOY.md).
 - Ingestion is sequential across 20 queries and takes a few minutes.
 - Admin auth is a single shared token in an env var. Adequate for a
   one-operator tool, not for anything more.
-- SQLite, so the deployed copy needs a hosted Postgres.
+- Development runs against the same hosted Postgres as the deployment, so
+  there is no offline mode and a local experiment is one connection string
+  away from live data.
