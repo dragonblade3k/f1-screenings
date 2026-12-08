@@ -91,6 +91,14 @@ const HAS_OFFSET = /(?:Z|[+-]\d{2}:?\d{2})$/i;
 // right day.
 const HAS_CLOCK = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
+// A complete calendar date, which is what has to be stated before a day is
+// printed. The ECMAScript format also defines a year alone and a year and
+// month alone, and `new Date` places both at the first instant of the period
+// they name, so "2026-03" parses and sorts correctly while naming no day at
+// all. That instant is the right answer for ordering and is not an answer
+// about which day the screening is on.
+const HAS_DAY = /^\d{4}-\d{2}-\d{2}/;
+
 // The same date and clock reading with a space where ISO 8601 puts the "T".
 // The prompt asks for a "best effort ISO 8601 string" and this is the shape
 // the model most often answers with instead, because it is how a time is
@@ -320,6 +328,20 @@ export function venueName(raw: string | null | undefined): string | null {
 }
 
 /**
+ * Whether a value states a calendar day, rather than merely being placeable on
+ * one.
+ *
+ * This is the question `parseISTClockInstant` asks about a time of day, asked
+ * about the day itself and for the same reason: `formatWhen` prints both, and
+ * each should be printed only when the row stated it. A loosely spelled date
+ * counts, because "2026-3-5 18:30" does state a day and only its padding is
+ * loose, which is why this reads the normalized form rather than the raw one.
+ */
+function statesDay(raw: string): boolean {
+  return HAS_DAY.test(isoForm(raw.trim()));
+}
+
+/**
  * The day and time to print for a startTimeIST value, or null when the row
  * states no time and the page should say so itself.
  *
@@ -331,12 +353,23 @@ export function venueName(raw: string | null | undefined): string | null {
  * public listing. Null is the right answer for those because both call sites
  * already handle it: the card omits the date line and the detail page prints
  * "To be confirmed".
+ *
+ * Each half of the answer is printed only when the row stated that half. A
+ * value carrying no clock reading gets no time, and a value naming no day gets
+ * no rendered day either, both for the same reason: an instant this file had to
+ * invent in order to sort the row is not a claim about when the screening is.
  */
 export function formatWhen(raw: string): { day: string; time: string } | null {
   const v = clean(raw);
   if (!v) return null;
   const d = parseISTInstant(v);
-  if (!d) return { day: v, time: "" };
+  // A value that places on a day without naming one is echoed, exactly as
+  // prose with no instant is. "2026-03" states a month, `parseISTInstant`
+  // answers with the first instant of it because ordering needs an answer, and
+  // rendering that instant printed "Sun, 1 Mar": a screening advertised on a
+  // date the source page never gave. This is the day half of the mistake the
+  // time half of this function already refuses; see statesDay.
+  if (!d || !statesDay(v)) return { day: v, time: "" };
   return {
     day: d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: IST }),
     // Only a value that stated a clock reading gets a time printed. The day
