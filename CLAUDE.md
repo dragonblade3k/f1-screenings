@@ -145,9 +145,23 @@ is the pattern to follow rather than mocking Prisma.
 
 ## Known issues
 
-- Ingestion has no retry or backoff. A transient SerpAPI or Ollama failure drops
-  that URL for the run; the next run picks it up again because nothing was
-  written.
+- Ingestion has no retry or backoff, and its two network stages do not fail the
+  same way. A transient page-fetch or Ollama failure is caught per URL: that
+  page is skipped for the run and the next run reads it again, because nothing
+  was written for it. A transient SerpAPI failure is caught by nothing. The
+  search loop in `main()` runs before the per-URL `try` and `serpSearch` throws
+  on any non-2xx, so one rate-limited query out of the nineteen rejects `main()`
+  and the process exits 1 with no page fetched and no candidate written,
+  discarding the searches that had already succeeded.
+- A page that fails partway through its own events is left half ingested, and
+  stays that way. The per-URL `try` is an error boundary and not a transaction:
+  the events loop writes one `Candidate` per extracted event, so a failure on
+  the third of five leaves the first two committed. `alreadyIngested` asks only
+  whether any candidate carries that `sourceUrl`, so the next run treats the
+  page as done and the fourth and fifth events are never ingested. Nothing
+  records that they were missed, which is what makes this worse than losing the
+  page outright. Writing a page atomically means the events loop inside
+  `prisma.$transaction`.
 - `isDuplicate()` loads every candidate for the session into memory on each
   extraction. Correct, and fine at the current row count, but it is a table scan
   per item rather than an indexed lookup.
