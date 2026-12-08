@@ -103,6 +103,14 @@ prisma/
   `parseISTClockInstant`, which is `parseISTInstant` minus the bare-date case,
   because a date with no time parses to 05:30 IST and would otherwise equal a
   stated 05:30.
+- **The duplicate rule compares meaning, not stored text, on every axis.**
+  `isSameEvent` in `lib/dedupe.ts` owns all three: venue through `venueName`,
+  session through `sessionKind`, time through `parseISTClockInstant`. None of
+  them is narrowed in SQL. Each column holds free text, from the extractor or
+  from an admin form's text input, so exact text equality in a query excludes
+  rows the rule would match and the card renders identically. A SQL pre-filter
+  here is only ever safe by being strictly looser than `isSameEvent`, and no
+  axis has a loose form SQL can express.
 - **Server components fetch directly.** Pages read through Prisma on the server;
   there are no client-side data endpoints. Mutations are form POSTs to
   `api/admin/*`.
@@ -124,7 +132,7 @@ npm test                 # vitest, pure units only
 
 `npm test` runs vitest against `lib/format.test.ts`, `lib/dedupe.test.ts`,
 `lib/confidence.test.ts`, `lib/price.test.ts`, `lib/extraction.test.ts`,
-`lib/review.test.ts`, `lib/dbUrl.test.ts` and `lib/admin.test.ts` (171
+`lib/review.test.ts`, `lib/dbUrl.test.ts` and `lib/admin.test.ts` (189
 cases). None of them need a database or an Ollama. All but the last cover
 pure functions; `requireAdmin` reads two environment variables and a request
 header and returns a `Response` or `null`, which is still no I/O, so it is
@@ -162,9 +170,12 @@ is the pattern to follow rather than mocking Prisma.
   records that they were missed, which is what makes this worse than losing the
   page outright. Writing a page atomically means the events loop inside
   `prisma.$transaction`.
-- `isDuplicate()` loads every candidate for the session into memory on each
-  extraction. Correct, and fine at the current row count, but it is a table scan
-  per item rather than an indexed lookup.
+- `isDuplicate()` loads every stored candidate into memory on each extraction.
+  Correct, and fine at the current row count, but it is a table scan per item
+  rather than an indexed lookup. It used to narrow on `session` in SQL, which
+  was not an optimisation but a bug: see the convention on the duplicate rule
+  above. The fix when this grows is a normalized key column with an index on
+  it, not a text comparison back in the query.
 
 ## A note on this file
 

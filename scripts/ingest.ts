@@ -141,18 +141,26 @@ async function alreadyIngested(sourceUrl: string) {
 // Candidates of every status are checked, not just PENDING: a candidate a
 // human already rejected should not reappear in the queue on the next run.
 //
-// Matching runs in JS after narrowing on session, because the comparison is on
-// normalized text and SQLite's default collation is case sensitive. At this
-// scale (tens of candidates) the narrowed scan is trivial. If it grows, store
-// a normalized key on the row and put a unique index on it.
+// The whole comparison runs in JS, and none of the three axes is narrowed in
+// SQL. This used to carry `where: { session }`, which looked free and was not:
+// the column is a plain `String` holding whatever the extractor or the edit
+// form's free text input wrote, so exact text equality excluded rows that the
+// rule would have called duplicates and that the public card renders
+// identically. A SQL pre-filter is only safe when it is strictly looser than
+// `isSameEvent`, and none of these axes has a loose form that SQL can express:
+// venue compares on collapsed whitespace, time compares as an instant, and
+// session compares as the kind it renders as.
+//
+// At this scale (tens of candidates) the unnarrowed scan is as trivial as the
+// narrowed one was. If it grows, the fix is to store the normalized key on the
+// row and put an index on it, not to put a text comparison back in the query.
 async function isDuplicate(venueName: string, session: string, startTimeIST: string) {
-  const incoming = { venueName, startTimeIST };
+  const incoming = { venueName, session, startTimeIST };
   // Same question isSameEvent asks, asked once here instead of per stored row.
   if (!venueKey(venueName)) return false;
 
   const stored = await prisma.candidate.findMany({
-    where: { session },
-    select: { venueName: true, startTimeIST: true }
+    select: { venueName: true, session: true, startTimeIST: true }
   });
 
   return stored.some((s) => isSameEvent(incoming, s));

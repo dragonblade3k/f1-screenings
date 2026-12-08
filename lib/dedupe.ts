@@ -15,6 +15,19 @@
 // no way to tell apart, and approving both published the same screening twice
 // on a page whose whole claim is that it is the one place to look.
 //
+// The session half compares what the two rows render as, not the text they hold.
+// It used to be a SQL `where: { session }` on the exact string in
+// `scripts/ingest.ts`, so the comparison never reached this module at all. That
+// column is a plain `String`, and `update-and-approve` writes whatever the edit
+// form's free text input held, so a reviewer who retyped "Race" over "RACE"
+// made that row invisible to the narrowing for every later run. The display
+// layer has always been defensive here: `sessionKind` splits on "|", trims and
+// uppercases, so "Race", "RACE ", "RACE|SPRINT" and "RACE" are one badge
+// reading "Race". The dedupe was the only place that read them as four
+// different sessions, which put the same screening in the queue as several
+// cards a reviewer could not tell apart, for the same reason and with the same
+// consequence as the time half above.
+//
 // The venue half asks the read path's `venueName` whether a value names a venue
 // at all, rather than only checking for the empty string. The guard against
 // collapsing unnamed rows into one duplicate was written for the empty string,
@@ -26,7 +39,8 @@
 // unrelated screenings whose venue the model failed to read were a duplicate
 // pair and the second was discarded before any human saw it.
 
-import { parseISTClockInstant, venueName as statedVenue } from "./format";
+import { parseISTClockInstant, sessionKind, venueName as statedVenue } from "./format";
+import type { SessionKind } from "./format";
 
 export function normalizeKey(s: string | null | undefined): string {
   return (s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -48,19 +62,47 @@ export function venueKey(raw: string | null | undefined): string {
   return normalizeKey(statedVenue(raw));
 }
 
+/**
+ * The comparable form of a session value: the kind it renders as.
+ *
+ * This goes through `sessionKind` for the reason `venueKey` goes through
+ * `venueName`. The read path already decided what this column means, and the
+ * answer is deliberately insensitive to case, surrounding space and the "|"
+ * separated hedge the extractor writes when a venue shows the whole weekend.
+ * Asking it here keeps one definition of "the same session" on both sides
+ * instead of two that disagree, which is what a raw text comparison was.
+ *
+ * "unknown" is a kind like any other and compares equal to itself, unlike the
+ * empty venue. A row whose session never resolved is still pinned by its venue
+ * and its instant, so two such rows are the same screening; and keeping them
+ * comparable is what stops this change from losing a match that the exact text
+ * comparison used to make.
+ */
+export function sessionKey(raw: string | null | undefined): SessionKind {
+  return sessionKind(raw ?? "");
+}
+
 export type EventKey = {
   venueName: string;
+  session: string;
   startTimeIST: string;
 };
 
 /**
- * Two extractions describe the same event when they name the same venue at the
- * same time. The venue is compared on normalized text, because the same venue
- * arrives from different sources as "Doolally Taproom", "doolally taproom" and
- * "Doolally  Taproom". The time is compared as an instant, because the same
- * moment arrives written several different legal ways; see `isSameStartTime`.
+ * Two extractions describe the same event when they name the same venue, in the
+ * same session, at the same time. The venue is compared on normalized text,
+ * because the same venue arrives from different sources as "Doolally Taproom",
+ * "doolally taproom" and "Doolally  Taproom". The time is compared as an
+ * instant, because the same moment arrives written several different legal
+ * ways; see `isSameStartTime`. The session is compared as the kind it renders
+ * as; see `sessionKey`.
  *
- * Callers narrow by session before comparing, so session is not checked here.
+ * All three axes are checked here rather than left to the caller. The session
+ * axis used to be a SQL filter in `scripts/ingest.ts` and that is exactly how
+ * it went wrong: a caller narrowing on one axis while this function owns the
+ * other two is a rule in two places, and the half outside this file was the
+ * half with no tests. A pre-filter in SQL can only ever be correct by being
+ * looser than this function, never by replacing part of it.
  *
  * An extraction with no venue name matches nothing. Treating unnamed as equal
  * would collapse every unnamed row into a single duplicate and silently drop
@@ -72,6 +114,7 @@ export function isSameEvent(a: EventKey, b: EventKey): boolean {
   const venue = venueKey(a.venueName);
   if (!venue) return false;
   if (venue !== venueKey(b.venueName)) return false;
+  if (sessionKey(a.session) !== sessionKey(b.session)) return false;
   return isSameStartTime(a.startTimeIST, b.startTimeIST);
 }
 
