@@ -1,0 +1,54 @@
+// What may be said out loud about the database this process connects to.
+//
+// `lib/prisma.ts` printed `process.env.DATABASE_URL` itself at module load,
+// unconditionally, from the first commit onwards. That variable is a Postgres
+// connection string and it carries the credentials inside it,
+// `postgresql://USER:PASSWORD@HOST:6543/postgres`, as `.env.example` spells
+// out. The module is imported by every server component and every api route,
+// and the public pages are `dynamic = "force-dynamic"`, so the line ran on
+// each cold start of the deployed app and wrote the password for the hosted
+// database into the platform's function logs, where it stays for as long as
+// the logs are kept and is readable by anyone who can read them.
+//
+// The line was worth having, which is why it survived: local development and
+// the deployment point at the same hosted database, and `prisma migrate` needs
+// the direct connection on 5432 while the runtime needs the pooler on 6543, so
+// which URL a process actually picked up is a real question that DEPLOY.md
+// warns about twice. The answer to it is the host, the port and the database
+// name. None of the answer is the password.
+
+/**
+ * A one line description of a connection string that carries no credentials,
+ * or null when there is nothing to describe.
+ *
+ * The username is dropped along with the password. It is not a secret in the
+ * same way, but on a hosted Postgres it encodes the project rather than
+ * anything a reader of a log needs, and the host already says which server
+ * this is. Dropping both means there is no case where half of the userinfo
+ * survives. The query string goes too: the pooled and direct connections are
+ * already told apart by their port, and options are not worth the risk of
+ * printing one that turns out to carry a secret.
+ *
+ * A value that does not parse is reported as unparseable rather than echoed.
+ * That is the case this function exists for rather than an afterthought. A
+ * password containing an unescaped "/", "#" or "?" makes `new URL` throw, so
+ * the strings that fail to parse are not strange ones, they are ordinary
+ * connection strings whose password happens to contain a punctuation mark, and
+ * echoing the input on failure would print those in full.
+ */
+export function describeDatabaseUrl(raw: string | null | undefined): string | null {
+  const v = (raw ?? "").trim();
+  if (!v) return null;
+
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    return "unparseable";
+  }
+
+  const host = u.port ? `${u.hostname}:${u.port}` : u.hostname;
+  // `pathname` on a Postgres URL is "/postgres"; the database is the rest.
+  const database = u.pathname.replace(/^\//, "");
+  return database ? `${u.protocol}//${host}/${database}` : `${u.protocol}//${host}`;
+}
