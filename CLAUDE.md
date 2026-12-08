@@ -124,13 +124,19 @@ npm test                 # vitest, pure units only
 
 `npm test` runs vitest against `lib/format.test.ts`, `lib/dedupe.test.ts`,
 `lib/confidence.test.ts`, `lib/price.test.ts`, `lib/extraction.test.ts`,
-`lib/review.test.ts` and `lib/dbUrl.test.ts` (156 cases). All cover pure
-functions, so they need no database and no Ollama.
+`lib/review.test.ts`, `lib/dbUrl.test.ts` and `lib/admin.test.ts` (171
+cases). None of them need a database or an Ollama. All but the last cover
+pure functions; `requireAdmin` reads two environment variables and a request
+header and returns a `Response` or `null`, which is still no I/O, so it is
+testable with a plain `new Request` and `process.env` set per case.
 CI runs `npx prisma generate`, `npm run typecheck`, then `npm test` on every
 pull request and every push to `main`.
 
 The untested surface is everything that touches I/O: `scripts/ingest.ts`,
-the `api/admin/*` handlers, and the server components. `scripts/ingest.ts`
+the `api/admin/*` handlers, and the server components. Their shared gate is
+covered even though they are not, since `requireAdmin` is what each handler
+calls first; `isPublicOnly` has no test of its own, so the three `/admin`
+pages' use of it rests on the same rule being pinned one caller over. `scripts/ingest.ts`
 cannot even be imported from a test, because it exits the process at module
 load when `SERPAPI_API_KEY` is unset and then runs a full ingest, which is why
 the extraction contract lives in `lib/` rather than beside its caller. Extracting a pure
