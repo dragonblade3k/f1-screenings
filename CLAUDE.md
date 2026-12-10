@@ -132,7 +132,7 @@ npm test                 # vitest, pure units only
 
 `npm test` runs vitest against `lib/format.test.ts`, `lib/dedupe.test.ts`,
 `lib/confidence.test.ts`, `lib/price.test.ts`, `lib/extraction.test.ts`,
-`lib/review.test.ts`, `lib/dbUrl.test.ts` and `lib/admin.test.ts` (201
+`lib/review.test.ts`, `lib/dbUrl.test.ts` and `lib/admin.test.ts` (202
 cases). None of them need a database or an Ollama. All but the last cover
 pure functions; `requireAdmin` reads two environment variables and a request
 header and returns a `Response` or `null`, which is still no I/O, so it is
