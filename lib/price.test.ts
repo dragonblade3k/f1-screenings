@@ -37,9 +37,29 @@ describe("normalizePriceINR", () => {
     expect(normalizePriceINR("  1500  ")).toBe(1500);
   });
 
+  it("reads the trailing /- an Indian price is usually written with", () => {
+    // "₹500/-" is how the amount appears on a venue's own page, so it is what
+    // a reviewer pastes into the edit form. It used to answer null, and the
+    // listing then said "Price not listed" for a screening whose price the
+    // reviewer had just typed in.
+    expect(normalizePriceINR("500/-")).toBe(500);
+    expect(normalizePriceINR("₹500/-")).toBe(500);
+    expect(normalizePriceINR("₹1,500/-")).toBe(1500);
+    expect(normalizePriceINR("Rs. 1,500/-")).toBe(1500);
+    expect(normalizePriceINR("₹1,500 /-")).toBe(1500);
+  });
+
   it("refuses a number buried in prose, which parseInt used to accept", () => {
     expect(normalizePriceINR("1500 people attended")).toBeNull();
     expect(normalizePriceINR("1500-2000")).toBeNull();
+    // The /- above is a suffix on one amount and nothing looser: a range
+    // written with a slash is still two numbers, and the marker is not a
+    // price by itself.
+    expect(normalizePriceINR("1500/-2000")).toBeNull();
+    expect(normalizePriceINR("1500/2000")).toBeNull();
+    expect(normalizePriceINR("/-")).toBeNull();
+    expect(normalizePriceINR("1500/")).toBeNull();
+    expect(normalizePriceINR("1500 onwards")).toBeNull();
     expect(normalizePriceINR("two thousand")).toBeNull();
     expect(normalizePriceINR("TBD")).toBeNull();
     expect(normalizePriceINR("free")).toBeNull();

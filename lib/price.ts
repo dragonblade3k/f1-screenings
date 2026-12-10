@@ -29,11 +29,24 @@
 // value past this cannot be written even though it parses.
 const MAX_INT32 = 2 ** 31 - 1;
 
-// Formatting, not value: a single currency marker on either side, and commas
-// grouping the digits. The match is anchored, so unlike `parseInt` this cannot
+// Formatting, not value: a single currency marker on either side, commas
+// grouping the digits, and the "/-" that an amount written in India usually
+// carries after it. The match is anchored, so unlike `parseInt` this cannot
 // read a number out of the front of a sentence and discard the rest.
+//
+// The "/-" is formatting too, and leaving it out was the gap worth closing:
+// "₹500/-" is how a venue's own page prints the price, so it is what a
+// reviewer pastes into the edit form, and the whole string failed the match
+// and stored null. That is milder than the "₹1500" case above, which stored 0
+// and advertised free entry, but it is the same shape of silence: the public
+// page said "Price not listed" for a screening whose price a human had just
+// typed in, and nothing told them it had been dropped. Only the marker itself
+// is accepted, not everything a page might put after an amount. "1500
+// onwards" stays null on purpose: it names a floor rather than the price, so
+// there is no single number to publish, and reading it as one would put a
+// figure on the page the source never claimed.
 const PRICE_TEXT =
-  /^(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:₹|rs\.?|inr)?$/i;
+  /^(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:\/-\s*)?(?:₹|rs\.?|inr)?$/i;
 
 /**
  * The rupee price to store, or null when there is no usable number.
