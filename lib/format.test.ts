@@ -539,6 +539,53 @@ describe("formatWhen", () => {
     }
   });
 
+  // The half of the padding fix that was left behind. A page stating a date
+  // and no time states that date in the same loose spelling, but the loose
+  // reading required a clock to follow the date, so a day was read when a time
+  // came after it and refused when it stood alone. The source page said the
+  // same thing in both cases and only the printed time differs.
+  it("renders an unpadded date that states no time", () => {
+    expect(inZone("UTC", "2026-3-5")).toEqual({ day: "Thu, 5 Mar", time: "" });
+  });
+
+  it("gives an unpadded date with no time the same day as its padded spelling", () => {
+    for (const [loose, iso] of [
+      ["2026-3-5", "2026-03-05"],
+      ["2026-03-5", "2026-03-05"],
+      ["2026-3-05", "2026-03-05"],
+      ["2026-3-15", "2026-03-15"]
+    ]) {
+      expect(inZone("UTC", loose)).toEqual(inZone("UTC", iso));
+    }
+  });
+
+  // The day is read off an instant, so it is the same case the clock readings
+  // above are pinned for: a bare date is UTC midnight, which is 05:30 IST the
+  // same morning, and a zone that is behind UTC would otherwise print the day
+  // before.
+  it("keeps an unpadded date with no time out of the server's zone", () => {
+    for (const tz of ["UTC", "Asia/Kolkata", "America/New_York"]) {
+      expect(inZone(tz, "2026-3-5")).toEqual({ day: "Thu, 5 Mar", time: "" });
+    }
+  });
+
+  // Padding the date is still only a spelling change. A reading that states no
+  // day, or states an impossible one, keeps the answer it had rather than
+  // being padded into a day the source page never gave.
+  it("does not read a day out of a loose value that states none", () => {
+    for (const v of ["2026-3", "2026-3-45", "2026-13-5", "2026-3-5 ish", "5-3-2026"]) {
+      expect(inZone("UTC", v)).toEqual({ day: v, time: "" });
+    }
+  });
+
+  // An unpadded date states a day and not a time, exactly as its padded
+  // spelling does, so the time half stays empty rather than printing the 5:30
+  // am that reading a bare date as an instant produces.
+  it("prints no time for an unpadded date, the way it prints none for a padded one", () => {
+    expect(inZone("UTC", "2026-3-5")!.time).toBe("");
+    expect(inZone("UTC", "2026-03-05")!.time).toBe("");
+  });
+
   // A marker makes the reading a twelve hour one, so an hour no twelve hour
   // clock has is not a reading to be guessed at. It keeps the answer it had.
   it("refuses a twelve hour marker on an hour past twelve", () => {
@@ -937,6 +984,39 @@ describe("parseISTClockInstant", () => {
     expect(parseISTClockInstant("2026-3-5 18:30")).not.toBeNull();
     expect(parseISTClockInstant("2026-3-5 6:30 pm")).not.toBeNull();
     expect(parseISTClockInstant("2026-3-5")).toBeNull();
+  });
+
+  // The padding fix above reached only a date that a clock reading follows, so
+  // an unpadded date on a page that printed no time answered null here. This
+  // is the column the public listing orders on, and null sorts last, so a
+  // screening whose date the extractor wrote "2026-3-5" sat below every
+  // screening that had one, among the rows that state no date at all.
+  it("answers for an unpadded date that states no time", () => {
+    expect(parseISTInstant("2026-3-5")!.getTime()).toBe(
+      parseISTInstant("2026-03-05")!.getTime()
+    );
+    expect(parseISTInstant("2026-3-15")!.getTime()).toBe(
+      parseISTInstant("2026-03-15")!.getTime()
+    );
+  });
+
+  // A bare date names a day and not a time whatever its padding, so the
+  // stricter reading has to keep answering null for it. Pinned because it is
+  // what stops the fix above reaching the comparison in `isSameEvent`, where a
+  // date read as an instant would equal a stated 05:30.
+  it("reports no clock reading for an unpadded date", () => {
+    for (const v of ["2026-3-5", "2026-03-5", "2026-3-05"]) {
+      expect(parseISTClockInstant(v)).toBeNull();
+      expect(parseISTInstant(v)).not.toBeNull();
+    }
+  });
+
+  // Padding is a spelling change here too: a value naming no day keeps the
+  // null it had rather than being padded into an instant.
+  it("still refuses a loose value that states no day", () => {
+    for (const v of ["2026-3", "2026-3-45", "2026-13-5", "5-3-2026", "2026-3-5 ish"]) {
+      expect(parseISTInstant(v)).toBeNull();
+    }
   });
 
   it("treats a space-separated value as stating a clock reading", () => {

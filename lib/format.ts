@@ -124,6 +124,28 @@ const SPACE_SEPARATED = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)
 const LOOSE_CLOCK =
   /^(\d{4})-(\d{1,2})-(\d{1,2})[ T] *(\d{1,2}):(\d{2})(:\d{2}(?:\.\d+)?)?\s*(?:([ap])\.?m\.?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i;
 
+// The same loosely padded date standing on its own, with no clock reading
+// after it. The padding capture in LOOSE_CLOCK was added because a page writes
+// a date the way a person writes it and the extractor copies that, but it can
+// only reach a date that a time follows, and a page that printed no time
+// states exactly the same date in exactly the same spelling. So "2026-3-5
+// 18:30" was read and rendered "Thu, 5 Mar · 6:30 pm" while "2026-3-5" failed
+// ISO_FORM on the padding alone: `startsAt` stayed null, which sorts the row
+// below every screening whose date was readable, and the card printed the
+// string "2026-3-5" where every other card prints a day. That is the same
+// mistake once more, left behind in the one branch the fix did not reach.
+//
+// Anchored at both ends and holding nothing but the date, so this widens
+// nothing that was refused for a reason: a value with any other text around it
+// keeps the reading it already had. Month before day is not a guess at what
+// the writer meant either. ISO 8601 and every spelling this file accepts put
+// the month first and no convention writes a year followed by the day, so
+// unlike "03/15/2026" there is no second reading here to be wrong about. The
+// refusals above are for readings that are genuinely ambiguous or that `new
+// Date` would resolve in the host's own zone, and a bare ISO-ordered date is
+// neither.
+const LOOSE_DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
+
 // Rewrite a loosely written date and time as the strict ISO spelling of the
 // same moment, so it takes the same path as the ISO form rather than a
 // different one.
@@ -166,6 +188,16 @@ function isoForm(raw: string): string {
       // which is the answer it already had.
       return `${year}-${pad2(month)}-${pad2(day)}T${pad2(h)}:${minute}${seconds ?? ""}${offset ?? ""}`;
     }
+  }
+  // A date with no clock reading after it, whose padding is loose for the same
+  // reason. Tried after the full reading and unable to disagree with it: that
+  // one requires a clock and this one refuses anything at all after the date.
+  const d = LOOSE_DATE.exec(raw);
+  if (d) {
+    const [, year, month, day] = d;
+    // Padded, not range checked, exactly as above. "2026-3-45" becomes
+    // "2026-03-45" and parses as nothing, which is the answer it already had.
+    return `${year}-${pad2(month)}-${pad2(day)}`;
   }
   return raw.replace(SPACE_SEPARATED, "$1T$2");
 }
