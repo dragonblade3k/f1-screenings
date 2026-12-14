@@ -35,6 +35,13 @@
  * the strings that fail to parse are not strange ones, they are ordinary
  * connection strings whose password happens to contain a punctuation mark, and
  * echoing the input on failure would print those in full.
+ *
+ * The same three characters are also the reason a parse that succeeded is not
+ * trusted on its own; see the check on the authority below. Whether such a
+ * password throws or parses turns on nothing more than whether the digits
+ * before the punctuation mark happen to read as a port number, so both
+ * outcomes are the same ordinary connection string and both are refused with
+ * the same word.
  */
 export function describeDatabaseUrl(raw: string | null | undefined): string | null {
   const v = (raw ?? "").trim();
@@ -46,6 +53,28 @@ export function describeDatabaseUrl(raw: string | null | undefined): string | nu
   } catch {
     return "unparseable";
   }
+
+  // A successful parse is not on its own evidence that the host came from where
+  // the host is written. `new URL` ends the authority at the first "/", "?" or
+  // "#", which in a connection string whose userinfo carries one of those falls
+  // before the "@" that closes the userinfo. The authority is then cut short:
+  // the username is read as the host, whatever precedes the punctuation mark in
+  // the password is read as the port, and the "@" with the real host behind it
+  // lands in the path, the query or the fragment. That throws only when the
+  // would-be port is not a number, so a password of "pAssw0rd/xyz" is refused
+  // above while "1234/abc" parses, and describing the parse then reports the
+  // credential as the server: for "/" the description is the input reproduced
+  // character for character, password and all, which is precisely what the
+  // branch above exists to avoid.
+  //
+  // The "@" is what gives it away. In a string this function can describe,
+  // `new URL` has consumed that separator into the authority, so none can
+  // remain behind it; one that does means the authority ended early and the
+  // host and port are not the ones the string names. A database name or a
+  // connection option holding a literal "@" is refused along with it, which is
+  // the right way round for a helper whose one job is keeping a credential out
+  // of a log.
+  if ((u.pathname + u.search + u.hash).includes("@")) return "unparseable";
 
   const host = u.port ? `${u.hostname}:${u.port}` : u.hostname;
   // `pathname` on a Postgres URL is "/postgres"; the database is the rest.
