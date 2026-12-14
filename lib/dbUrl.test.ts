@@ -70,6 +70,45 @@ describe("describeDatabaseUrl", () => {
     }
   );
 
+  // The same three characters in a password whose leading run reads as a port
+  // number. `new URL` does not throw on these: it ends the authority at the
+  // punctuation mark, takes the username for the host and those digits for the
+  // port, and leaves the "@" and the real host in the path, query or fragment.
+  // So the branch above is reached or missed on nothing more than whether the
+  // password happens to start with digits, and when it is missed the
+  // description names the credential as the server it connected to.
+  it.each(["/", "#", "?"])(
+    "refuses a parse that read a password containing %s as the host and port",
+    (ch) => {
+      const url = `postgresql://postgres.abcdefgh:1234${ch}xyz@aws-0-ap-south-1.pooler.supabase.com:6543/postgres`;
+      const got = describeDatabaseUrl(url);
+      expect(got).toBe("unparseable");
+      expect(got).not.toContain("1234");
+      expect(got).not.toContain("postgres.abcdefgh");
+    }
+  );
+
+  // The "/" case of the above, stated as the leak it is rather than as a wrong
+  // host. Every character of the connection string came back, so the log line
+  // held the password in full, which is the outcome the unparseable branch was
+  // written to prevent.
+  it("does not reproduce its input when a digit-led password contains a slash", () => {
+    const url =
+      "postgresql://postgres.abcdefgh:1234/abc@aws-0-ap-south-1.pooler.supabase.com:6543/postgres";
+    expect(describeDatabaseUrl(url)).not.toBe(url);
+    expect(describeDatabaseUrl(url)).not.toContain("1234/abc");
+  });
+
+  // Same cut-short authority, reached through the username instead. Here there
+  // is no port at all, so the password survived into the description without
+  // needing to begin with a digit.
+  it("refuses a parse that read a username containing a slash as the host", () => {
+    const url = "postgresql://pos/tgres:pAssw0rd-xyz@db.abcdefgh.supabase.co:5432/postgres";
+    const got = describeDatabaseUrl(url);
+    expect(got).toBe("unparseable");
+    expect(got).not.toContain("pAssw0rd-xyz");
+  });
+
   it("does not echo prose", () => {
     expect(describeDatabaseUrl("set me in .env")).toBe("unparseable");
   });
