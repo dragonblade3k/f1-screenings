@@ -5,6 +5,7 @@ import {
   sessionLabel,
   formatWhen,
   formatPrice,
+  priceClass,
   clean,
   externalUrl,
   mapsQuery,
@@ -60,7 +61,11 @@ export default async function EventDetail({ params }: { params: { id: string } }
         </div>
         <div className="fact">
           <dt>Entry</dt>
-          <dd>{price.text}</dd>
+          {/* Through priceClass for the reason the two cards do: `known` is
+              the only thing telling a visitor that nobody could read a price
+              off the source page, and this row dropped it, so an unread price
+              carried the same weight here as a confirmed amount. */}
+          <dd className={priceClass(price)}>{price.text}</dd>
         </div>
         <div className="fact">
           <dt>Area</dt>
