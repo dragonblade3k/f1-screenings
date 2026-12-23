@@ -179,10 +179,17 @@ a { color: inherit; text-decoration: none; }
   font-weight: 650;
   white-space: nowrap;
 }
+/* The detail page's Entry row is the third surface that shows a price, and it
+   takes the state rules only. Its base look is .facts dd and there is nothing
+   wrong with it: a known amount should keep reading as the fact it sits among.
+   What was missing is the distinction, so only free and unknown are said here,
+   and both outrank .facts dd on specificity. */
 .event-card .price.free,
-.cand .price.free { color: var(--ink-faint); font-weight: 500; }
+.cand .price.free,
+.facts .price.free { color: var(--ink-faint); font-weight: 500; }
 .event-card .price.unknown,
-.cand .price.unknown { color: var(--ink-faint); font-weight: 400; font-style: italic; }
+.cand .price.unknown,
+.facts .price.unknown { color: var(--ink-faint); font-weight: 400; font-style: italic; }
 
 /* ---- badges ----------------------------------------------------------- */
 .badge {
