@@ -208,6 +208,22 @@ a { color: inherit; text-decoration: none; }
 .badge.quali  { color: #f5b93d; background: rgba(240, 162, 2, 0.12); border-color: rgba(240, 162, 2, 0.30); }
 .badge.sprint { color: #a99bff; background: rgba(139, 124, 246, 0.13); border-color: rgba(139, 124, 246, 0.32); }
 .badge.fp     { color: var(--ink-dim); background: var(--surface-hi); border-color: var(--line-hi); }
+/* "unknown" is a SessionKind like the other four and `sessionLabel` renders it
+   "Session TBC", so the chip reaches .badge carrying a modifier no rule here
+   answered. The base sets a transparent border and no colour of its own, so the
+   label drew as bare uppercase text inheriting --ink, the brightest ink in the
+   palette, at weight 700: the one row whose session nobody could read rendered
+   louder than every row whose session is confirmed. It matters most in the
+   review queue, where .cand carries no s-<kind> class and so no rail either,
+   leaving this chip as the only thing on the card that says which session it is.
+   Faint ink on the neutral surface .fp already uses puts an unresolved row at
+   the bottom of the visual order instead of the top, which is the same answer
+   .price.unknown gives for the same kind of absence. The border is dashed for
+   the part --ink-faint cannot say on its own: a faint chip still reads as a
+   quiet session type, and what this one has to say is that the field never
+   resolved, which is what .empty uses a dashed edge to mean. This is the
+   neutral default .event-card .rail sets for the same case one axis over. */
+.badge.unknown { color: var(--ink-faint); background: var(--surface-hi); border-color: var(--line-hi); border-style: dashed; }
 
 .badge-row { display: flex; gap: 7px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
 
