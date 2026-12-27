@@ -3,7 +3,7 @@ import {
   areaLabel,
   sessionKind,
   sessionLabel,
-  formatWhen,
+  whenLabel,
   formatPrice,
   priceClass,
   clean,
@@ -27,7 +27,7 @@ export default async function EventDetail({ params }: { params: { id: string } }
   }
 
   const kind = sessionKind(e.session);
-  const when = formatWhen(e.startTimeIST);
+  const when = whenLabel(e.startTimeIST);
   const price = formatPrice(e.priceINR);
   const locality = clean(e.locality);
   const address = clean(e.address);
@@ -57,7 +57,7 @@ export default async function EventDetail({ params }: { params: { id: string } }
       <dl className="facts">
         <div className="fact">
           <dt>When</dt>
-          <dd>{when ? `${when.day}${when.time ? ` · ${when.time}` : ""}` : "To be confirmed"}</dd>
+          <dd>{when ?? "To be confirmed"}</dd>
         </div>
         <div className="fact">
           <dt>Entry</dt>

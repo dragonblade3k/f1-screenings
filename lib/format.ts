@@ -421,6 +421,34 @@ export function formatWhen(raw: string): { day: string; time: string } | null {
   };
 }
 
+/**
+ * The one line to print for a startTimeIST value, or null when the row states
+ * no time and the page should supply its own words for that.
+ *
+ * `formatWhen` answers in two parts because the time half is printed only when
+ * the row stated one, and every surface then has to join those parts back into
+ * a sentence. All three wrote that join for themselves, as near copies of the
+ * same conditional, and the copies disagreed: both public surfaces separate the
+ * day from the time with a middle dot and the review queue card separated them
+ * with a space, so the same row read "Sun, 15 Mar · 6:30 pm" to a visitor and
+ * "Sun, 15 Mar 6:30 pm" to the reviewer deciding whether to publish it.
+ *
+ * This is the same failure `priceClass` was pulled out for, one field over, and
+ * it is what invariant 4 asks this file to hold: a page that re-implements a
+ * label locally is a label with no single definition, and the copy that drifts
+ * is found by reading all three rather than by reading one.
+ *
+ * Null is returned rather than a sentence because the three surfaces genuinely
+ * want different words for a row with no readable time: the cards omit the line
+ * and the detail page prints "To be confirmed". That is the same split
+ * `areaName` and `venueName` make, and for the same reason.
+ */
+export function whenLabel(raw: string): string | null {
+  const when = formatWhen(raw);
+  if (!when) return null;
+  return when.time ? `${when.day} · ${when.time}` : when.day;
+}
+
 // Three outcomes, not two. A null price means nobody could read one off the
 // source page, and saying "Free entry" about it is a claim the data does not
 // support. `known` lets a caller style an unknown price differently from a

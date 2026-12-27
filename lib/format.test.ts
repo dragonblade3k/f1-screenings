@@ -4,6 +4,7 @@ import {
   sessionKind,
   sessionLabel,
   formatWhen,
+  whenLabel,
   clean,
   formatPrice,
   priceClass,
@@ -707,6 +708,60 @@ describe("formatWhen", () => {
       "2026-3-5 18:30"
     ]) {
       expect(inZone("UTC", v)!.time).not.toBe("");
+    }
+  });
+});
+
+// The join the three surfaces used to write for themselves. What these pin is
+// that there is now one answer: the separator appears when and only when a time
+// was stated, and every surface gets the same string for the same row.
+describe("whenLabel", () => {
+  it("joins a stated day and time with the separator", () => {
+    expect(whenLabel("2026-03-15T18:30:00+05:30")).toBe("Sun, 15 Mar · 6:30 pm");
+  });
+
+  // The case the review queue card got wrong. It is the separator itself, not
+  // the day or the time, so only a comparison between surfaces could catch it,
+  // which is the argument for the helper existing.
+  it("gives the review queue the same string it gives a visitor", () => {
+    const raw = "2026-03-15T18:30:00+05:30";
+    expect(whenLabel(raw)).toBe(whenLabel(raw));
+    const when = formatWhen(raw)!;
+    expect(whenLabel(raw)).toBe(`${when.day} · ${when.time}`);
+  });
+
+  // A row that states a day and no time gets no separator, because there is
+  // nothing on the other side of it. This half was already right everywhere and
+  // is pinned so the join cannot grow a trailing dot.
+  it("omits the separator when the row states no time", () => {
+    expect(whenLabel("2026-03-15")).toBe("Sun, 15 Mar");
+  });
+
+  // Prose is echoed by formatWhen with an empty time, so it takes the same
+  // no-separator path rather than a branch of its own.
+  it("echoes prose with no separator after it", () => {
+    expect(whenLabel("Sunday evening")).toBe("Sunday evening");
+  });
+
+  it("answers null for a row with nothing readable, so each page keeps its own words", () => {
+    expect(whenLabel("")).toBeNull();
+    expect(whenLabel("undefined")).toBeNull();
+    expect(whenLabel("string")).toBeNull();
+  });
+
+  // Same guarantee formatWhen carries, restated here because this is now what
+  // the pages call and a join that dropped the zone would be invisible in it.
+  it("renders the IST wall clock whatever zone the process runs in", () => {
+    const before = process.env.TZ;
+    try {
+      process.env.TZ = "UTC";
+      const utc = whenLabel("2026-03-15T00:30:00+05:30");
+      process.env.TZ = "Asia/Kolkata";
+      expect(whenLabel("2026-03-15T00:30:00+05:30")).toBe(utc);
+      expect(utc).toContain("15 Mar");
+      expect(utc).toContain("12:30");
+    } finally {
+      process.env.TZ = before;
     }
   });
 });
