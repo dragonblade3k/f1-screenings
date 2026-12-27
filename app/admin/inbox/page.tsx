@@ -6,7 +6,7 @@ import {
   areaLabel,
   sessionKind,
   sessionLabel,
-  formatWhen,
+  whenLabel,
   formatPrice,
   priceClass,
   clean,
@@ -53,7 +53,7 @@ export default async function AdminInbox() {
         <div className="card-grid">
           {pending.map((c) => {
             const kind = sessionKind(c.session);
-            const when = formatWhen(c.startTimeIST);
+            const when = whenLabel(c.startTimeIST);
             const price = formatPrice(c.priceINR);
             return (
               <div key={c.id} className="cand">
@@ -68,7 +68,7 @@ export default async function AdminInbox() {
                     <div className="meta">
                       {areaLabel(c.area)}
                       {clean(c.locality) ? <><span className="dot">·</span>{clean(c.locality)}</> : null}
-                      {when ? <><span className="dot">·</span>{when.day}{when.time ? ` ${when.time}` : ""}</> : null}
+                      {when ? <><span className="dot">·</span>{when}</> : null}
                     </div>
                   </div>
                   <div className={priceClass(price)}>{price.text}</div>

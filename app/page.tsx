@@ -3,7 +3,7 @@ import {
   areaLabel,
   sessionKind,
   sessionLabel,
-  formatWhen,
+  whenLabel,
   formatPrice,
   priceClass,
   clean,
@@ -48,7 +48,7 @@ export default async function HomePage() {
         <div className="card-grid">
           {events.map((e) => {
             const kind = sessionKind(e.session);
-            const when = formatWhen(e.startTimeIST);
+            const when = whenLabel(e.startTimeIST);
             const price = formatPrice(e.priceINR);
             const locality = clean(e.locality);
             return (
@@ -56,11 +56,7 @@ export default async function HomePage() {
                 <span className="rail" aria-hidden="true" />
                 <div className="badge-row">
                   <span className={`badge ${kind}`}>{sessionLabel(e.session)}</span>
-                  {when && (
-                    <span className="link-sm">
-                      {when.day}{when.time ? ` · ${when.time}` : ""}
-                    </span>
-                  )}
+                  {when && <span className="link-sm">{when}</span>}
                 </div>
                 <div className="top">
                   <div>
