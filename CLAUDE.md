@@ -105,7 +105,10 @@ prisma/
   stated 05:30.
 - **The duplicate rule compares meaning, not stored text, on every axis.**
   `isSameEvent` in `lib/dedupe.ts` owns all three: venue through `venueName`,
-  session through `sessionKind`, time through `parseISTClockInstant`. None of
+  session through `sessionKind`, time through `parseISTClockInstant` and, where
+  one side states no clock reading, through `startTimeKey`, which asks `clean`
+  the same question `venueName` answers for a venue so that the empty string and
+  the placeholders are one absence rather than several moments. None of
   them is narrowed in SQL. Each column holds free text, from the extractor or
   from an admin form's text input, so exact text equality in a query excludes
   rows the rule would match and the card renders identically. A SQL pre-filter
@@ -133,7 +136,7 @@ npm test                 # vitest, pure units only
 `npm test` runs vitest against `lib/format.test.ts`, `lib/dedupe.test.ts`,
 `lib/confidence.test.ts`, `lib/price.test.ts`, `lib/extraction.test.ts`,
 `lib/review.test.ts`, `lib/dbUrl.test.ts`, `lib/deployment.test.ts` and
-`lib/admin.test.ts` (225 cases). None of them need a database or an Ollama.
+`lib/admin.test.ts` (230 cases). None of them need a database or an Ollama.
 All but the last cover pure functions; `requireAdmin` reads two environment
 variables and a request header and returns a `Response` or `null`, which is
 still no I/O, so it is testable with a plain `new Request` and `process.env`

@@ -38,8 +38,18 @@
 // text comparison those placeholders were a venue, equal to each other, so two
 // unrelated screenings whose venue the model failed to read were a duplicate
 // pair and the second was discarded before any human saw it.
+//
+// The time half asks the same question of its own fallback. Comparing instants
+// only decides a pair where both sides state a clock reading; everything else
+// still comes down to the text, and that text was read raw. A row whose start
+// time the extractor could not read holds either "" or a placeholder, the same
+// two spellings the venue half had to reconcile, and `formatWhen` has always
+// answered the same for both by omitting the time line. So the queue showed one
+// screening as two cards reading identically, which is the failure the time
+// half was separated out to fix, reached through the one axis the fix did not
+// normalize.
 
-import { parseISTClockInstant, sessionKind, venueName as statedVenue } from "./format";
+import { clean, parseISTClockInstant, sessionKind, venueName as statedVenue } from "./format";
 import type { SessionKind } from "./format";
 
 export function normalizeKey(s: string | null | undefined): string {
@@ -80,6 +90,30 @@ export function venueKey(raw: string | null | undefined): string {
  */
 export function sessionKey(raw: string | null | undefined): SessionKind {
   return sessionKind(raw ?? "");
+}
+
+/**
+ * The comparable form of a start time's text, for the comparison that happens
+ * when at least one side denotes no instant: "" when the value states no time
+ * at all, and the normalized text otherwise.
+ *
+ * This goes through `clean` for the reason `venueKey` goes through `venueName`.
+ * A value states no time in two ways, not one: the field is empty, or it holds
+ * a placeholder the extractor left behind, the literal "undefined", "null" or
+ * "string". `formatWhen` already reads both as stating nothing and both cards
+ * render both by omitting the time line, so the two rows a reviewer is looking
+ * at say the same thing about when the screening is. Only this comparison
+ * disagreed, because it read the stored text: "undefined" was a time, equal to
+ * itself and to nothing else, so a row holding it and a row holding "" were two
+ * different moments at the same venue in the same session.
+ *
+ * Prose is not a placeholder and keeps the reading it had. "8 PM Sunday" is an
+ * imprecise claim about when the screening is rather than the absence of one,
+ * which is the same line `formatWhen` draws when it echoes prose and answers
+ * null for a placeholder.
+ */
+export function startTimeKey(raw: string | null | undefined): string {
+  return normalizeKey(clean(raw));
 }
 
 export type EventKey = {
@@ -130,10 +164,14 @@ export function isSameEvent(a: EventKey, b: EventKey): boolean {
  * comparison, which is exactly what they got before, so this can only ever
  * match more pairs that name the identical wall clock moment and never pairs
  * whose times were stated to different precision.
+ *
+ * That text comparison goes through `startTimeKey` rather than `normalizeKey`,
+ * so the two spellings of "this row states no time" compare equal to each
+ * other; see there.
  */
 function isSameStartTime(a: string, b: string): boolean {
   const ai = parseISTClockInstant(a);
   const bi = parseISTClockInstant(b);
   if (ai && bi) return ai.getTime() === bi.getTime();
-  return normalizeKey(a) === normalizeKey(b);
+  return startTimeKey(a) === startTimeKey(b);
 }
