@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isSameEvent, normalizeKey, sessionKey, venueKey } from "./dedupe";
+import { isSameEvent, normalizeKey, sessionKey, startTimeKey, venueKey } from "./dedupe";
 
 // Session defaults to one value so the venue and time cases below compare on
 // the axis they are about. The session axis has its own cases further down.
@@ -94,6 +94,40 @@ describe("sessionKey", () => {
     expect(sessionKey("Race day")).toBe("unknown");
     expect(sessionKey(null)).toBe("unknown");
     expect(sessionKey(undefined)).toBe("unknown");
+  });
+});
+
+// The text half of the time axis, pinned at its own definition the way the
+// other two axes are. These are the cases that decide a pair where at least one
+// side states no clock reading, so an instant comparison never reaches them.
+describe("startTimeKey", () => {
+  it("compares a stated text the way normalizeKey does", () => {
+    expect(startTimeKey("8 PM Sunday")).toBe("8 pm sunday");
+    expect(startTimeKey("  Sunday   evening ")).toBe("sunday evening");
+    expect(startTimeKey("2026-03-15")).toBe("2026-03-15");
+  });
+
+  // Both spellings of "the extractor could not read a time", which is what
+  // every surface already renders the same and what this comparison read as
+  // two different moments.
+  it("answers empty for a value that states no time", () => {
+    expect(startTimeKey("")).toBe("");
+    expect(startTimeKey("   ")).toBe("");
+    expect(startTimeKey(null)).toBe("");
+    expect(startTimeKey(undefined)).toBe("");
+    expect(startTimeKey("undefined")).toBe("");
+    expect(startTimeKey("null")).toBe("");
+    expect(startTimeKey("string")).toBe("");
+    expect(startTimeKey("N/A")).toBe("");
+    expect(startTimeKey("  Undefined  ")).toBe("");
+  });
+
+  // Prose is a claim about when the screening is, however imprecise, so it is
+  // not collapsed into the absence. A value that merely contains a placeholder
+  // word is prose too.
+  it("keeps a reading that merely contains a placeholder word", () => {
+    expect(startTimeKey("time undefined")).toBe("time undefined");
+    expect(startTimeKey("null o'clock")).toBe("null o'clock");
   });
 });
 
@@ -243,6 +277,32 @@ describe("isSameEvent", () => {
 
   it("matches when neither extraction found a time", () => {
     expect(isSameEvent(at("Doolally Taproom", ""), at("Doolally Taproom", ""))).toBe(true);
+  });
+
+  // The same pair reached through the other spelling of "no time". A row the
+  // extractor could not read a time off holds "" or a placeholder, both cards
+  // render both by omitting the time line, and the case above has already
+  // settled that two such rows at one venue in one session are one screening.
+  // The text comparison read the placeholder as a moment of its own, so the
+  // identical pair above was two events whenever one side spelled the absence
+  // the other way, and the queue held two cards a reviewer could not tell
+  // apart. That is what the instant comparison was separated out to stop.
+  it("matches when neither extraction stated a time in either spelling", () => {
+    expect(isSameEvent(at("Doolally Taproom", "undefined"), at("Doolally Taproom", ""))).toBe(true);
+    expect(isSameEvent(at("Doolally Taproom", ""), at("Doolally Taproom", "undefined"))).toBe(true);
+    expect(isSameEvent(at("Doolally Taproom", "undefined"), at("Doolally Taproom", "null"))).toBe(true);
+    expect(isSameEvent(at("Doolally Taproom", "string"), at("Doolally Taproom", "  Undefined  "))).toBe(true);
+  });
+
+  // The widening reaches the absence and nothing else. A row that states a
+  // time, precisely or as prose, is not the same screening as one that states
+  // none, which is the answer both already had.
+  it("never merges a stated time into a row that states none", () => {
+    const stated = at("Doolally Taproom", "2026-03-15T18:30");
+    expect(isSameEvent(stated, at("Doolally Taproom", "undefined"))).toBe(false);
+    expect(isSameEvent(at("Doolally Taproom", "undefined"), stated)).toBe(false);
+    expect(isSameEvent(at("Doolally Taproom", "8 PM Sunday"), at("Doolally Taproom", "undefined"))).toBe(false);
+    expect(isSameEvent(at("Doolally Taproom", "2026-03-15"), at("Doolally Taproom", "null"))).toBe(false);
   });
 
   // Guards the failure mode that would be worst in production: collapsing
